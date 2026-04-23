@@ -1,0 +1,4 @@
+desktop/
+exe-output/
+node_modules/
+*.zip
