@@ -1,35 +1,42 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Camera, Sparkles, X, Loader, RefreshCw } from 'lucide-react';
+import { Camera, Sparkles, X, Loader, RefreshCw, Key, ShieldCheck } from 'lucide-react';
 
-// ─── Mood → Music Query Mapping ───────────────────────────────────────────────
+// ─── Mood → Music Topologies ──────────────────────────────────────────────────
 const MOOD_CONFIG = {
   happy:     { emoji: '😄', label: 'Happy',     query: 'Tamil happy party celebration songs',    color: '#1db954' },
   sad:       { emoji: '😢', label: 'Melancholy', query: 'Tamil sad melody emotional love songs',  color: '#6366f1' },
   angry:     { emoji: '🔥', label: 'Intense',    query: 'Tamil kuthu mass intense villain songs',  color: '#ef4444' },
   surprised: { emoji: '🤩', label: 'Excited',    query: 'Tamil trending blockbuster 2024 hits',   color: '#f59e0b' },
+  calm:      { emoji: '😌', label: 'Calm',       query: 'Tamil chill peaceful relaxing melodies',  color: '#06b6d4' },
   fearful:   { emoji: '😌', label: 'Calm',       query: 'Tamil chill peaceful relaxing melodies',  color: '#06b6d4' },
+  dark:      { emoji: '💀', label: 'Dark',       query: 'Tamil dark moody raw indie songs',        color: '#a855f7' },
   disgusted: { emoji: '💀', label: 'Dark',       query: 'Tamil dark moody raw indie songs',        color: '#a855f7' },
   neutral:   { emoji: '✨', label: 'Vibing',     query: 'Tamil trending vibes feel good songs',    color: '#ec4899' },
+  vibing:    { emoji: '✨', label: 'Vibing',     query: 'Tamil trending vibes feel good songs',    color: '#ec4899' },
 };
 
-const FACE_API_SCRIPT = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js';
-const FACE_API_MODELS = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
+const GEMINI_STORAGE_KEY = 'craze_gemini_api_key';
 
 /**
- * MoodScanner — AI-powered mood detection from selfie camera.
+ * MoodScanner — Powered by Google Gemini 1.5 Flash Multimodal Vision
  *
- * Uses face-api.js (lazy-loaded from CDN) for facial expression recognition.
- * Detected expression maps to a music mood → auto-curated playlist.
- * Falls back to manual mood picker if camera or AI is unavailable.
- *
- * Novel feature: NO existing music player offers selfie → playlist generation.
+ * 1. Takes an instant canvas frame snapshot from the user's camera.
+ * 2. Sends the base64 image to Gemini 1.5 Flash Vision.
+ * 3. Gemini analyzes facial expression, emotional micro-cues, and vibe.
+ * 4. Gemini returns structured JSON: mood tag, confidence, observations, and music query.
+ * 5. Free of cost (Google AI Studio Free Tier: 1,500 requests/day).
  */
 export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
-  const [phase, setPhase] = useState('idle'); // idle | loading | camera | scanning | result | manual
+  const [phase, setPhase] = useState('idle'); // idle | key_setup | camera | scanning | result | manual
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem(GEMINI_STORAGE_KEY) || '');
+  const [tempKey, setTempKey] = useState('');
   const [detectedMood, setDetectedMood] = useState(null);
+  const [geminiReasoning, setGeminiReasoning] = useState('');
   const [error, setError] = useState(null);
+
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const canvasRef = useRef(null);
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -38,99 +45,149 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
     }
   }, []);
 
-  // Attach camera stream to video element when phase switches to 'camera'
+  // Bind camera stream to video tag whenever phase switches to 'camera'
   useEffect(() => {
     if (phase === 'camera' && streamRef.current && videoRef.current) {
       videoRef.current.srcObject = streamRef.current;
       videoRef.current.play().catch(err => {
-        console.warn('Auto-play error on video element:', err);
+        console.warn('Video play error:', err);
       });
     }
   }, [phase]);
 
+  // Clean up camera on unmount
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const handleStartScanFlow = () => {
+    // If no API key configured, prompt the user (or allow manual vibe picker)
+    if (!apiKey.trim()) {
+      setPhase('key_setup');
+    } else {
+      startCamera();
+    }
+  };
+
+  const saveApiKey = (keyToSave) => {
+    const trimmed = keyToSave.trim();
+    if (!trimmed) return;
+    localStorage.setItem(GEMINI_STORAGE_KEY, trimmed);
+    setApiKey(trimmed);
+    startCamera();
+  };
+
   const startCamera = useCallback(async () => {
-    setPhase('loading');
     setError(null);
     try {
-      // ── 1. Open webcam first for instant feedback ──
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
       });
       streamRef.current = stream;
-
-      // ── 2. Transition phase to render <video> tag immediately ──
       setPhase('camera');
-
-      // ── 3. Asynchronously ensure face-api.js and models are loaded ──
-      if (!window.faceapi) {
-        await new Promise((resolve, reject) => {
-          if (document.querySelector(`script[src="${FACE_API_SCRIPT}"]`)) {
-            const check = () => window.faceapi ? resolve() : setTimeout(check, 100);
-            check();
-            return;
-          }
-          const s = document.createElement('script');
-          s.src = FACE_API_SCRIPT;
-          s.onload = resolve;
-          s.onerror = () => reject(new Error('Could not load AI models'));
-          document.head.appendChild(s);
-        });
-      }
-
-      const faceapi = window.faceapi;
-      if (!faceapi.nets.tinyFaceDetector.isLoaded) {
-        await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODELS);
-      }
-      if (!faceapi.nets.faceExpressionNet.isLoaded) {
-        await faceapi.nets.faceExpressionNet.loadFromUri(FACE_API_MODELS);
-      }
     } catch (e) {
-      console.warn('MoodScanner init error:', e);
-      let errMsg = 'Camera permission denied or camera not available.';
-      if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
-        errMsg = 'Camera access was blocked. Please allow camera permissions in your browser bar.';
-      } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
-        errMsg = 'No camera found on this device. You can pick your mood manually below!';
+      console.warn('Camera access error:', e);
+      let errMsg = 'Camera access was blocked. Please grant camera permission in your browser.';
+      if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+        errMsg = 'No webcam found on this device. You can pick your mood below!';
       }
       setError(errMsg);
       setPhase('manual');
     }
   }, []);
 
-  const scanMood = useCallback(async () => {
-    if (!videoRef.current || !window.faceapi) return;
+  // Capture frame from video element & call Gemini 1.5 Flash Vision API
+  const scanMoodWithGemini = useCallback(async () => {
+    if (!videoRef.current) return;
     setPhase('scanning');
-    try {
-      const detection = await window.faceapi
-        .detectSingleFace(videoRef.current, new window.faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 }))
-        .withFaceExpressions();
+    setError(null);
 
-      if (!detection) {
-        setError('No face detected — make sure your face is well-lit. Try again or pick manually.');
-        setPhase('camera');
-        return;
+    try {
+      // 1. Draw current video frame to hidden canvas
+      const video = videoRef.current;
+      const canvas = canvasRef.current || document.createElement('canvas');
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      // Convert to base64 jpeg
+      const base64Data = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+      stopCamera();
+
+      // 2. Call Google Gemini 1.5 Flash Vision API
+      const key = apiKey.trim() || localStorage.getItem(GEMINI_STORAGE_KEY);
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`;
+
+      const promptText = `
+You are an expert AI music DJ and emotional computer-vision analyzer.
+Analyze the person's face, facial expression, micro-cues, and vibe in this image.
+Respond ONLY with a valid JSON object matching this exact schema:
+{
+  "mood": "happy" | "sad" | "angry" | "surprised" | "calm" | "dark" | "vibing",
+  "confidence": number (1 to 100),
+  "reasoning": "short 1-sentence description of the expression/vibe observed",
+  "query": "recommended Tamil/Kollywood song search keywords tailored to this mood"
+}
+Do not include markdown codeblocks or backticks. Return raw JSON.
+`;
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: promptText },
+                {
+                  inline_data: {
+                    mime_type: 'image/jpeg',
+                    data: base64Data
+                  }
+                }
+              ]
+            }
+          ],
+          generationConfig: {
+            temperature: 0.4,
+            response_mime_type: 'application/json'
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson?.error?.message || `Gemini API error: ${response.status}`);
       }
 
-      // Dominant expression
-      const expressions = detection.expressions;
-      const sorted = Object.entries(expressions).sort((a, b) => b[1] - a[1]);
-      const [moodKey, score] = sorted[0];
-      const confidence = Math.round(score * 100);
-      const mood = MOOD_CONFIG[moodKey] || MOOD_CONFIG.neutral;
+      const data = await response.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const cleaned = (rawText || '{}').replace(/```json/g, '').replace(/```/g, '').trim();
+      const result = JSON.parse(cleaned);
 
-      setDetectedMood({ ...mood, key: moodKey, confidence });
+      const moodKey = (result.mood || 'vibing').toLowerCase();
+      const matchedConfig = MOOD_CONFIG[moodKey] || MOOD_CONFIG.vibing;
+
+      setDetectedMood({
+        ...matchedConfig,
+        key: moodKey,
+        confidence: result.confidence || 95,
+        query: result.query || matchedConfig.query
+      });
+      setGeminiReasoning(result.reasoning || 'Facial expression and vibe analyzed by Gemini.');
       setPhase('result');
-      stopCamera();
-    } catch (e) {
-      console.error('Mood scan error:', e);
-      setError('Scan failed — try again or pick manually');
-      setPhase('camera');
+    } catch (err) {
+      console.error('Gemini Vision error:', err);
+      setError(err.message || 'Gemini Vision analysis failed. Try again or pick manually.');
+      setPhase('manual');
     }
-  }, [stopCamera]);
+  }, [apiKey, stopCamera]);
 
   const handleMoodSelect = (key) => {
-    const mood = MOOD_CONFIG[key];
+    const mood = MOOD_CONFIG[key] || MOOD_CONFIG.vibing;
     setDetectedMood({ ...mood, key, confidence: 100 });
+    setGeminiReasoning(`Manually selected ${mood.label} mode.`);
     setPhase('result');
     stopCamera();
   };
@@ -139,50 +196,84 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
     if (detectedMood) onMoodPlaylist(detectedMood);
   };
 
-  const handleClose = () => { stopCamera(); onClose(); };
+  const handleClose = () => {
+    stopCamera();
+    onClose();
+  };
 
   return (
     <div className="mood-overlay" onClick={handleClose}>
       <div className="mood-modal" onClick={e => e.stopPropagation()}>
         <button className="mood-close" onClick={handleClose}><X size={20} /></button>
 
-        {/* ── IDLE: Welcome screen ── */}
+        {/* Hidden canvas for taking snapshot */}
+        <canvas ref={canvasRef} style={{ display: 'none' }} />
+
+        {/* ── PHASE 1: IDLE / WELCOME ── */}
         {phase === 'idle' && (
           <div className="mood-phase">
             <div className="mood-icon-big">🎭</div>
             <h2>Mood DJ</h2>
             <p className="mood-subtitle">
-              Your face picks the playlist — an AI-powered experience no other music app offers
+              Powered by <strong>Google Gemini 1.5 Flash Vision</strong>. Snap a selfie, and Gemini analyzes your emotion to curate an instant Tamil playlist.
             </p>
-            <button className="mood-btn-primary" onClick={startCamera}>
-              <Camera size={18} /> Scan My Mood
+            <button className="mood-btn-primary" onClick={handleStartScanFlow}>
+              <Camera size={18} /> Scan My Mood with Gemini
             </button>
             <button className="mood-btn-secondary" onClick={() => setPhase('manual')}>
-              Pick Manually
+              Pick Mood Manually
             </button>
           </div>
         )}
 
-        {/* ── LOADING: Models + Camera ── */}
-        {phase === 'loading' && (
-          <div className="mood-phase mood-loading">
-            <Loader size={32} className="mood-spinner" />
-            <p>Loading AI models &amp; camera…</p>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>First time may take a few seconds</p>
+        {/* ── PHASE 2: API KEY SETUP (100% Free) ── */}
+        {phase === 'key_setup' && (
+          <div className="mood-phase">
+            <div style={{ fontSize: '48px', marginBottom: '12px' }}>🔑</div>
+            <h2>Enter Gemini API Key</h2>
+            <p className="mood-subtitle" style={{ fontSize: '13px', lineHeight: '1.5' }}>
+              Gemini Vision is <strong>100% Free</strong> (1,500 calls/day, no credit card required). Get your instant key from Google AI Studio:
+            </p>
+            <a
+              href="https://aistudio.google.com/app/apikey"
+              target="_blank"
+              rel="noreferrer"
+              style={{ display: 'inline-block', color: '#1db954', fontSize: '13px', fontWeight: 700, marginBottom: '16px', textDecoration: 'underline' }}
+            >
+              Get Free Key at aistudio.google.com ↗
+            </a>
+            <input
+              type="password"
+              className="modal-input"
+              placeholder="Paste AI Studio API Key (AIzaSy...)"
+              value={tempKey}
+              onChange={e => setTempKey(e.target.value)}
+              style={{ textAlign: 'center', marginBottom: '12px' }}
+            />
+            <button
+              className="mood-btn-primary"
+              onClick={() => saveApiKey(tempKey)}
+              disabled={!tempKey.trim()}
+            >
+              <ShieldCheck size={18} /> Save &amp; Start Camera
+            </button>
+            <button className="mood-btn-secondary" onClick={() => setPhase('manual')} style={{ marginTop: '8px' }}>
+              Skip &amp; Pick Mood Manually
+            </button>
           </div>
         )}
 
-        {/* ── CAMERA: Live viewfinder ── */}
+        {/* ── PHASE 3: LIVE CAMERA VIEWFINDER ── */}
         {phase === 'camera' && (
           <div className="mood-phase">
             <div className="mood-video-container">
               <video ref={videoRef} className="mood-video" autoPlay muted playsInline />
               <div className="mood-video-frame" />
-              <div className="mood-video-label">Position your face in the frame</div>
+              <div className="mood-video-label">Gemini Vision Ready · Smile or Strike a Vibe!</div>
             </div>
             {error && <p className="mood-error">{error}</p>}
-            <button className="mood-btn-primary mood-btn-scan" onClick={scanMood}>
-              <Sparkles size={18} /> Scan Now
+            <button className="mood-btn-primary mood-btn-scan" onClick={scanMoodWithGemini}>
+              <Sparkles size={18} /> Analyze with Gemini AI
             </button>
             <button className="mood-btn-secondary" onClick={() => { stopCamera(); setPhase('manual'); }}>
               Pick Manually Instead
@@ -190,64 +281,72 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
           </div>
         )}
 
-        {/* ── SCANNING: Processing ── */}
+        {/* ── PHASE 4: GEMINI VISION SCANNING ── */}
         {phase === 'scanning' && (
           <div className="mood-phase mood-loading">
-            <Sparkles size={32} className="mood-pulse" />
-            <p>Reading your expression…</p>
+            <Sparkles size={36} className="mood-pulse" style={{ color: '#1db954' }} />
+            <p style={{ color: 'white', fontWeight: 700, fontSize: '16px' }}>Gemini 1.5 Flash Analyzing Your Vibe…</p>
+            <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.6)', maxWidth: '320px', lineHeight: 1.4 }}>
+              Evaluating facial micro-cues, ambient sentiment, and generating optimal audio queries
+            </p>
           </div>
         )}
 
-        {/* ── RESULT: Mood detected ── */}
+        {/* ── PHASE 5: GEMINI ANALYSIS RESULT ── */}
         {phase === 'result' && detectedMood && (
           <div className="mood-phase mood-result-phase">
             <div className="mood-result-emoji" style={{ background: detectedMood.color + '22', boxShadow: `0 0 40px ${detectedMood.color}33` }}>
               {detectedMood.emoji}
             </div>
-            <h2>You're feeling <span style={{ color: detectedMood.color }}>{detectedMood.label}</span></h2>
-            {detectedMood.confidence < 100 && (
-              <p className="mood-confidence">{detectedMood.confidence}% confidence</p>
+            <h2>Gemini detects: <span style={{ color: detectedMood.color }}>{detectedMood.label}</span></h2>
+            {detectedMood.confidence && (
+              <p className="mood-confidence">{detectedMood.confidence}% Confidence Match</p>
             )}
-            <p className="mood-subtitle" style={{ marginBottom: '20px' }}>
-              We'll curate the perfect Tamil playlist for your {detectedMood.label.toLowerCase()} mood
-            </p>
+            {geminiReasoning && (
+              <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '13px', fontStyle: 'italic', margin: '8px 0 16px', background: 'rgba(255,255,255,0.05)', padding: '10px 14px', borderRadius: '10px' }}>
+                "{geminiReasoning}"
+              </p>
+            )}
             <button className="mood-btn-primary" onClick={handlePlay} style={{ background: detectedMood.color }}>
-              <Sparkles size={18} /> Play My Mood Playlist
+              <Sparkles size={18} /> Play My Gemini Playlist
             </button>
-            <button className="mood-btn-secondary" onClick={() => { setDetectedMood(null); setPhase('manual'); }}>
-              <RefreshCw size={14} /> Try Different Mood
+            <button className="mood-btn-secondary" onClick={() => { setDetectedMood(null); setPhase('camera'); startCamera(); }}>
+              <RefreshCw size={14} /> Retake Snapshot
             </button>
           </div>
         )}
 
-        {/* ── MANUAL: Emoji mood picker ── */}
+        {/* ── PHASE 6: MANUAL FALLBACK PICKER ── */}
         {phase === 'manual' && (
           <div className="mood-phase">
-            <h2>How are you feeling?</h2>
-            <p className="mood-subtitle">Pick a vibe — we'll curate the perfect playlist</p>
+            <h2>Select Your Vibe</h2>
+            <p className="mood-subtitle">Pick an emotional frequency to generate a custom playlist</p>
             {error && <p className="mood-error" style={{ marginBottom: '8px' }}>{error}</p>}
             <div className="mood-grid">
-              {Object.entries(MOOD_CONFIG).map(([key, mood]) => (
-                <button
-                  key={key}
-                  className="mood-chip"
-                  onClick={() => handleMoodSelect(key)}
-                  style={{ '--mood-color': mood.color }}
-                >
-                  <span className="mood-chip-emoji">{mood.emoji}</span>
-                  <span>{mood.label}</span>
-                </button>
-              ))}
+              {['happy', 'sad', 'angry', 'surprised', 'calm', 'dark', 'vibing'].map((key) => {
+                const mood = MOOD_CONFIG[key];
+                return (
+                  <button
+                    key={key}
+                    className="mood-chip"
+                    onClick={() => handleMoodSelect(key)}
+                    style={{ '--mood-color': mood.color }}
+                  >
+                    <span className="mood-chip-emoji">{mood.emoji}</span>
+                    <span>{mood.label}</span>
+                  </button>
+                );
+              })}
             </div>
-            <button className="mood-btn-secondary" onClick={startCamera} style={{ marginTop: '16px' }}>
-              <Camera size={14} /> Use Camera Instead
+            <button className="mood-btn-secondary" onClick={handleStartScanFlow} style={{ marginTop: '16px' }}>
+              <Camera size={14} /> Use Gemini Vision Camera
             </button>
           </div>
         )}
 
-        {/* Innovation badge */}
+        {/* Trust & Model Badge */}
         <div className="mood-badge">
-          <Sparkles size={10} /> AI-Powered · Patent-Pending Innovation
+          <Sparkles size={11} /> Powered by Google Gemini 1.5 Flash Vision · 100% Free
         </div>
       </div>
     </div>
