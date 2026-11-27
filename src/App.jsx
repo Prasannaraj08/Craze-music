@@ -1175,6 +1175,23 @@ const App = () => {
     setCustomPlaylists(prev => [...prev, newPl]);
   }, []);
 
+  const handlePlay = useCallback((track, newContextSongs = null) => {
+    if (newContextSongs) {
+      setContextQueue(newContextSongs);
+    }
+    if (currentTrack && currentTrack.id === track.id) {
+      setIsPlaying(prev => !prev);
+    } else {
+      setCurrentTrack(track);
+      setCurrentTime(0);
+      setIsPlaying(true);
+      setRecentlyPlayed(prev => {
+        const filtered = prev.filter(s => s.id !== track.id);
+        return [track, ...filtered].slice(0, 6);
+      });
+    }
+  }, [currentTrack]);
+
   // ── Mood DJ handler: AI-detected mood → auto-curated playlist ──
   const handleMoodPlaylist = useCallback(async (mood) => {
     setShowMoodScanner(false);
@@ -1229,23 +1246,6 @@ const App = () => {
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = volume;
   }, [volume]);
-
-  const handlePlay = useCallback((track, newContextSongs = null) => {
-    if (newContextSongs) {
-      setContextQueue(newContextSongs);
-    }
-    if (currentTrack && currentTrack.id === track.id) {
-      setIsPlaying(prev => !prev);
-    } else {
-      setCurrentTrack(track);
-      setCurrentTime(0);
-      setIsPlaying(true);
-      setRecentlyPlayed(prev => {
-        const filtered = prev.filter(s => s.id !== track.id);
-        return [track, ...filtered].slice(0, 6);
-      });
-    }
-  }, [currentTrack]);
 
   const handleSeek = (time) => {
     if (audioRef.current) {
