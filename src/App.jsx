@@ -15,18 +15,27 @@ const formatTime = (seconds) => {
   return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 };
 
+const API_BASE = 'https://saavn.sumit.co/api';
+
+const decodeHtml = (str) => {
+  if (!str) return '';
+  const txt = document.createElement('textarea');
+  txt.innerHTML = str;
+  return txt.value;
+};
+
 const parseSong = (track, fallbackImage) => {
   const highestImage = track.image?.length > 0
-    ? track.image[track.image.length - 1].link
+    ? (track.image[track.image.length - 1].url || track.image[track.image.length - 1].link)
     : (fallbackImage || 'https://picsum.photos/300/300');
   const highestAudio = track.downloadUrl?.length > 0
-    ? track.downloadUrl[track.downloadUrl.length - 1].link
+    ? (track.downloadUrl[track.downloadUrl.length - 1].url || track.downloadUrl[track.downloadUrl.length - 1].link)
     : null;
   return {
     id: track.id,
-    title: track.name,
-    artist: track.primaryArtists || track.artists?.primary?.map(a => a.name).join(', ') || 'Unknown',
-    album: track.album?.name || '',
+    title: decodeHtml(track.name),
+    artist: decodeHtml(track.primaryArtists || track.artists?.primary?.map(a => a.name).join(', ') || 'Unknown'),
+    album: decodeHtml(track.album?.name || ''),
     image: highestImage,
     audio: highestAudio,
     duration: parseInt(track.duration || 0),
@@ -34,13 +43,34 @@ const parseSong = (track, fallbackImage) => {
   };
 };
 
-// Fetch top songs by free-text search query
+// Fetch top songs by free-text search query (with iTunes fallback)
 async function fetchSongsByQuery(query, limit = 20) {
-  const res = await fetch(
-    `https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`
+  try {
+    const res = await fetch(
+      `${API_BASE}/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`
+    );
+    const data = await res.json();
+    const results = (data?.data?.results || []).map(t => parseSong(t)).filter(s => s.audio);
+    if (results.length > 0) return results;
+  } catch (e) {
+    console.warn('Primary song search failed, using fallback:', e);
+  }
+  const itunesRes = await fetch(
+    `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=${limit}`
   );
-  const data = await res.json();
-  return (data?.data?.results || []).map(t => parseSong(t));
+  const itunesData = await itunesRes.json();
+  return (itunesData?.results || [])
+    .filter(t => t.previewUrl)
+    .map(t => ({
+      id: `itunes-${t.trackId}`,
+      title: t.trackName,
+      artist: t.artistName,
+      album: t.collectionName || '',
+      image: (t.artworkUrl100 || '').replace('100x100bb', '500x500bb') || 'https://picsum.photos/300/300',
+      audio: t.previewUrl,
+      duration: Math.round((t.trackTimeMillis || 30000) / 1000),
+      type: 'Song'
+    }));
 }
 
 // ─── Playing-bars animation ───────────────────────────────────────────────────
@@ -134,7 +164,7 @@ const AlbumView = ({ album, onBack, currentTrack, handlePlay, isPlaying, isShuff
   useEffect(() => {
     setLoading(true);
     setSongs([]);
-    fetch(`https://jiosaavn-api-privatecvc2.vercel.app/albums?id=${album.id}`)
+    fetch(`${API_BASE}/albums?id=${album.id}`)
       .then(res => res.json())
       .then(data => {
         const parsed = (data?.data?.songs || []).map(t => parseSong(t, album.image));
@@ -579,29 +609,35 @@ const MainContent = ({
     const timer = setTimeout(() => {
       setIsSearching(true);
       const q = encodeURIComponent(searchQuery);
-      Promise.all([
-        fetch(`https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=${q}`).then(r => r.json()),
-        fetch(`https://jiosaavn-api-privatecvc2.vercel.app/search/albums?query=${q}`).then(r => r.json()),
-        fetch(`https://jiosaavn-api-privatecvc2.vercel.app/search/artists?query=${q}`).then(r => r.json()),
+      Promise.allSettled([
+        fetchSongsByQuery(searchQuery, 10),
+        fetch(`${API_BASE}/search/albums?query=${q}&limit=4`).then(r => r.json()),
+        fetch(`${API_BASE}/search/artists?query=${q}&limit=4`).then(r => r.json()),
       ])
-        .then(([songsData, albumsData, artistsData]) => {
-          const songs = (songsData?.data?.results || []).map(t => parseSong(t));
+        .then(([songsRes, albumsRes, artistsRes]) => {
+          const songs = songsRes.status === 'fulfilled' ? songsRes.value : [];
+          const albumsData = albumsRes.status === 'fulfilled' ? albumsRes.value : {};
+          const artistsData = artistsRes.status === 'fulfilled' ? artistsRes.value : {};
           const albums = (albumsData?.data?.results || []).map(album => ({
             id: album.id,
-            title: album.name,
-            artist: Array.isArray(album.primaryArtists)
-              ? album.primaryArtists.map(a => a.name).join(', ')
-              : album.primaryArtists || 'Various Artists',
-            image: album.image?.[album.image.length - 1]?.link || 'https://picsum.photos/300/300',
+            title: decodeHtml(album.name),
+            artist: decodeHtml(
+              Array.isArray(album.artists?.primary)
+                ? album.artists.primary.map(a => a.name).join(', ')
+                : Array.isArray(album.primaryArtists)
+                  ? album.primaryArtists.map(a => a.name).join(', ')
+                  : album.primaryArtists || 'Various Artists'
+            ),
+            image: album.image?.[album.image.length - 1]?.url || album.image?.[album.image.length - 1]?.link || 'https://picsum.photos/300/300',
             audio: null,
             type: 'Album'
           }));
           const artistResults = (artistsData?.data?.results || []).map(a => ({
             id: a.id,
-            name: a.name,
+            name: decodeHtml(a.name),
             type: 'Artist',
-            image: a.image?.[a.image.length - 1]?.link || 'https://picsum.photos/seed/art/300/300',
-            searchQuery: a.name
+            image: a.image?.[a.image.length - 1]?.url || a.image?.[a.image.length - 1]?.link || 'https://picsum.photos/seed/art/300/300',
+            searchQuery: decodeHtml(a.name)
           }));
           setSearchResults({ songs: songs.slice(0, 10), albums: albums.slice(0, 4), artists: artistResults.slice(0, 4) });
           setIsSearching(false);
@@ -900,7 +936,7 @@ const NowPlayingView = ({ currentTrack, currentTime, userQueue, contextQueue, ha
   useEffect(() => {
     setLoadingLyrics(true);
     setRawLyrics(null);
-    fetch(`https://jiosaavn-api-privatecvc2.vercel.app/lyrics?id=${currentTrack.id}`)
+    fetch(`${API_BASE}/songs/${currentTrack.id}/lyrics`)
       .then(res => res.json())
       .then(data => {
         if (data && data.data && data.data.lyrics) {
@@ -1247,6 +1283,11 @@ const App = () => {
           src={currentTrack.audio}
           onTimeUpdate={e => setCurrentTime(e.target.currentTime)}
           onEnded={handleSongEnd}
+          onCanPlay={() => {
+            if (isPlaying && audioRef.current?.paused) {
+              audioRef.current.play().catch(e => console.log('Audio play error', e));
+            }
+          }}
         />
       )}
       <div className="app-container" onScroll={(e) => setIsScrolled(e.target.scrollTop > 0)}>
