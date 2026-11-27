@@ -20,11 +20,12 @@ const formatTime = (seconds) => {
 
 const API_BASE = 'https://saavn.sumit.co/api';
 
+// Safe HTML Entity Decoder without DOM execution injection risks
 const decodeHtml = (str) => {
   if (!str) return '';
-  const txt = document.createElement('textarea');
-  txt.innerHTML = str;
-  return txt.value;
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(str, 'text/html');
+  return doc.documentElement.textContent || '';
 };
 
 const parseSong = (track, fallbackImage) => {
