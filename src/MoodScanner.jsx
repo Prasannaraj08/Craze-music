@@ -38,15 +38,33 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
     }
   }, []);
 
+  // Attach camera stream to video element when phase switches to 'camera'
+  useEffect(() => {
+    if (phase === 'camera' && streamRef.current && videoRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(err => {
+        console.warn('Auto-play error on video element:', err);
+      });
+    }
+  }, [phase]);
+
   const startCamera = useCallback(async () => {
     setPhase('loading');
     setError(null);
     try {
-      // ── 1. Dynamically load face-api.js from CDN ──
+      // ── 1. Open webcam first for instant feedback ──
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+      });
+      streamRef.current = stream;
+
+      // ── 2. Transition phase to render <video> tag immediately ──
+      setPhase('camera');
+
+      // ── 3. Asynchronously ensure face-api.js and models are loaded ──
       if (!window.faceapi) {
         await new Promise((resolve, reject) => {
           if (document.querySelector(`script[src="${FACE_API_SCRIPT}"]`)) {
-            // Script tag exists, wait for it
             const check = () => window.faceapi ? resolve() : setTimeout(check, 100);
             check();
             return;
@@ -59,7 +77,6 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
         });
       }
 
-      // ── 2. Load detection + expression models ──
       const faceapi = window.faceapi;
       if (!faceapi.nets.tinyFaceDetector.isLoaded) {
         await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_API_MODELS);
@@ -67,20 +84,15 @@ export const MoodScanner = ({ onMoodPlaylist, onClose }) => {
       if (!faceapi.nets.faceExpressionNet.isLoaded) {
         await faceapi.nets.faceExpressionNet.loadFromUri(FACE_API_MODELS);
       }
-
-      // ── 3. Open webcam ──
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 480, height: 360 }
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setPhase('camera');
     } catch (e) {
       console.warn('MoodScanner init error:', e);
-      setError(e.message || 'Camera or AI unavailable');
+      let errMsg = 'Camera permission denied or camera not available.';
+      if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+        errMsg = 'Camera access was blocked. Please allow camera permissions in your browser bar.';
+      } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+        errMsg = 'No camera found on this device. You can pick your mood manually below!';
+      }
+      setError(errMsg);
       setPhase('manual');
     }
   }, []);
