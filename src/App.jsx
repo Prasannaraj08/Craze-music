@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { playlists, recentMusic, artists, browseCategories } from './data';
 import './index.css';
+import './mood-capsule.css';
+import { MoodScanner } from './MoodScanner';
+import { TimeCapsuleList, CreateCapsuleModal, CapsuleOpenView } from './TimeCapsule';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const formatTime = (seconds) => {
@@ -488,13 +491,16 @@ const CreatePlaylistModal = ({ onClose, onCreate, onArtistClick }) => {
 };
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
-const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, likedSongs, customPlaylists, onShowCreatePlaylist }) => {
+const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, likedSongs, customPlaylists, onShowCreatePlaylist, onShowMoodScanner, onShowCreateCapsule, onOpenCapsule }) => {
   return (
     <div className="sidebar">
       <div className="sidebar-box sidebar-nav">
         <ul>
           <li className={activeTab === 'home' ? 'active' : ''} onClick={() => setActiveTab('home')}>
             <Home size={24} /><span>Home</span>
+          </li>
+          <li onClick={onShowMoodScanner} style={{ cursor: 'pointer' }}>
+            <span style={{ fontSize: '20px', lineHeight: 1 }}>🎭</span><span>Mood DJ</span>
           </li>
         </ul>
       </div>
@@ -563,6 +569,9 @@ const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, like
               </div>
             </div>
           ))}
+
+          {/* ── Time Capsules ── */}
+          <TimeCapsuleList onOpenCapsule={onOpenCapsule} onCreateNew={onShowCreateCapsule} />
 
           {/* ── Top 5 Tamil Directors ── */}
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', margin: '8px 0', paddingTop: '8px' }}>
@@ -1141,6 +1150,9 @@ const App = () => {
     try { return JSON.parse(localStorage.getItem('customPlaylists') || '[]'); } catch { return []; }
   });
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
+  const [showMoodScanner, setShowMoodScanner] = useState(false);
+  const [showCreateCapsule, setShowCreateCapsule] = useState(false);
+  const [openCapsule, setOpenCapsule] = useState(null);
   const audioRef = useRef(null);
   const [isNowPlayingOpen, setIsNowPlayingOpen] = useState(false);
 
@@ -1162,6 +1174,40 @@ const App = () => {
     const newPl = { id: `cp-${Date.now()}`, name, songs, createdAt: Date.now() };
     setCustomPlaylists(prev => [...prev, newPl]);
   }, []);
+
+  // ── Mood DJ handler: AI-detected mood → auto-curated playlist ──
+  const handleMoodPlaylist = useCallback(async (mood) => {
+    setShowMoodScanner(false);
+    try {
+      const songs = await fetchSongsByQuery(mood.query, 20);
+      if (songs.length > 0) {
+        setContextQueue(songs);
+        handlePlay(songs[0], songs);
+        setView({
+          type: 'playlist',
+          data: {
+            id: `mood-${mood.key}-${Date.now()}`,
+            title: `${mood.emoji} ${mood.label} Mood`,
+            description: `AI-curated playlist for your ${mood.label.toLowerCase()} mood`,
+            type: 'Playlist',
+            color: mood.color,
+            isCustom: true,
+            customSongs: songs,
+          }
+        });
+      }
+    } catch (e) { console.error('Mood playlist error:', e); }
+  }, [handlePlay]);
+
+  // ── Time Capsule handler: play unlocked capsule songs ──
+  const handlePlayCapsule = useCallback((songs) => {
+    setOpenCapsule(null);
+    const playable = songs.filter(s => s.audio);
+    if (playable.length > 0) {
+      setContextQueue(playable);
+      handlePlay(playable[0], playable);
+    }
+  }, [handlePlay]);
 
   const handleAddToCustomPlaylist = useCallback((playlistId, song) => {
     setCustomPlaylists(prev => prev.map(pl =>
@@ -1299,6 +1345,9 @@ const App = () => {
           likedSongs={likedSongs}
           customPlaylists={customPlaylists}
           onShowCreatePlaylist={() => setShowCreatePlaylist(true)}
+          onShowMoodScanner={() => setShowMoodScanner(true)}
+          onShowCreateCapsule={() => setShowCreateCapsule(true)}
+          onOpenCapsule={(capsule) => setOpenCapsule(capsule)}
         />
 
         {view?.type === 'artist' ? (
@@ -1366,6 +1415,26 @@ const App = () => {
         <CreatePlaylistModal
           onClose={() => setShowCreatePlaylist(false)}
           onCreate={handleCreatePlaylist}
+        />
+      )}
+      {showMoodScanner && (
+        <MoodScanner
+          onMoodPlaylist={handleMoodPlaylist}
+          onClose={() => setShowMoodScanner(false)}
+        />
+      )}
+      {showCreateCapsule && (
+        <CreateCapsuleModal
+          onClose={() => setShowCreateCapsule(false)}
+          onCreate={() => {}}
+          fetchSongs={fetchSongsByQuery}
+        />
+      )}
+      {openCapsule && (
+        <CapsuleOpenView
+          capsule={openCapsule}
+          onPlay={handlePlayCapsule}
+          onClose={() => setOpenCapsule(null)}
         />
       )}
     </>
