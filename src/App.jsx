@@ -4,7 +4,7 @@ import {
   SkipBack, SkipForward, Repeat, Shuffle, Mic2, ListMusic,
   MonitorSpeaker, Volume2, VolumeX, Maximize2, ChevronLeft, ChevronDown, Clock, Music, Disc3, Heart
 } from 'lucide-react';
-import { playlists, recentMusic, artists, browseCategories } from './data';
+import { playlists, recentMusic, artists } from './data';
 import './index.css';
 import './mood-capsule.css';
 import { VoiceControllerModal } from './VoiceController';
@@ -161,7 +161,7 @@ const TrackList = ({ songs, currentTrack, isPlaying, handlePlay, loading, likedS
 };
 
 // ─── Album View ───────────────────────────────────────────────────────────────
-const AlbumView = ({ album, onBack, currentTrack, handlePlay, isPlaying, isShuffle, onToggleShuffle, setQueue, likedSongs, onToggleLike, onAddToQueue }) => {
+const AlbumView = ({ album, onBack, currentTrack, handlePlay, isPlaying, isShuffle, onToggleShuffle, setQueue, likedSongs, onToggleLike }) => {
   const [songs, setSongs] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -177,6 +177,7 @@ const AlbumView = ({ album, onBack, currentTrack, handlePlay, isPlaying, isShuff
       })
       .catch(err => console.error('Album fetch error:', err))
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [album.id]);
 
   return (
@@ -228,6 +229,7 @@ const ArtistView = ({ artist, onBack, currentTrack, handlePlay, isPlaying, isShu
       })
       .catch(err => console.error('Artist fetch error:', err))
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [artist.id]);
 
   return (
@@ -316,6 +318,7 @@ const PlaylistView = ({ playlist, onBack, currentTrack, handlePlay, isPlaying, i
     };
 
     loadSongs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playlist.id, playlist.isLiked ? likedSongs.length : null]);
 
   const gradientColor = playlist.color || '#1e3264';
@@ -372,7 +375,7 @@ const TOP_TAMIL_DIRECTORS = [
   { id: 210, name: 'Harris Jayaraj', image: 'https://upload.wikimedia.org/wikipedia/commons/9/9d/Harris_Jayaraj.jpg', searchQuery: 'Harris Jayaraj Tamil' },
 ];
 
-const CreatePlaylistModal = ({ onClose, onCreate, onArtistClick }) => {
+const CreatePlaylistModal = ({ onClose, onCreate }) => {
   const [name, setName] = useState('');
   const [searchQ, setSearchQ] = useState('');
   const [results, setResults] = useState([]);
@@ -393,7 +396,7 @@ const CreatePlaylistModal = ({ onClose, onCreate, onArtistClick }) => {
           const sug = await fetchSongsByQuery(data[0].artist, 5);
           setSuggestions(sug.filter(s => !data.some(r => r.id === s.id)));
         }
-      } catch (e) { } finally { setSearching(false); }
+      } catch { /* search failed */ } finally { setSearching(false); }
     }, 500);
     return () => clearTimeout(t);
   }, [searchQ]);
@@ -596,7 +599,7 @@ const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, like
 
 // ─── Main Content ─────────────────────────────────────────────────────────────
 const MainContent = ({
-  isScrolled, currentTrack, handlePlay, activeTab,
+  isScrolled, currentTrack, handlePlay,
   isPlaying, onArtistClick, onAlbumClick, onPlaylistClick,
   likedSongs, onToggleLike, recentlyPlayed, onAddToQueue
 }) => {
@@ -972,7 +975,7 @@ const NowPlayingView = ({ currentTrack, currentTime, userQueue, contextQueue, ha
       startTime: (i / lines.length) * duration,
       endTime: ((i + 1) / lines.length) * duration,
     }));
-  }, [rawLyrics, currentTrack.id, currentTrack.duration]);
+  }, [rawLyrics, currentTrack.duration]);
 
   // Determine active lyric line index from playback time
   const activeIndex = useMemo(() => {
@@ -1215,14 +1218,6 @@ const App = () => {
       handlePlay(playable[0], playable);
     }
   }, [handlePlay]);
-
-  const handleAddToCustomPlaylist = useCallback((playlistId, song) => {
-    setCustomPlaylists(prev => prev.map(pl =>
-      pl.id === playlistId
-        ? { ...pl, songs: pl.songs.some(s => s.id === song.id) ? pl.songs : [...pl.songs, song] }
-        : pl
-    ));
-  }, []);
 
   useEffect(() => {
     if (!audioRef.current) return;

@@ -26,16 +26,18 @@ const saveCapsules = (capsules) => {
 // ─── Capsule List (shown in sidebar) ──────────────────────────────────────────
 export const TimeCapsuleList = ({ onOpenCapsule, onCreateNew }) => {
   const [capsules, setCapsules] = useState(loadCapsules);
+  const [now, setNow] = useState(() => Date.now());
 
   // Refresh every 60s to check unlock status
   useEffect(() => {
-    const refresh = () => setCapsules(loadCapsules());
+    const refresh = () => {
+      setCapsules(loadCapsules());
+      setNow(Date.now());
+    };
     const timer = setInterval(refresh, 60000);
     window.addEventListener('capsule-created', refresh);
     return () => { clearInterval(timer); window.removeEventListener('capsule-created', refresh); };
   }, []);
-
-  const now = Date.now();
 
   if (capsules.length === 0) {
     return (

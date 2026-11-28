@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Mic, MicOff, Volume2, Sparkles, X, Globe, Radio, Play, Pause, SkipForward, SkipBack } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from './constants';
 
 /**
  * 🎙️ Multilingual Voice Controller for Craze Music
@@ -26,33 +27,16 @@ import { Mic, MicOff, Volume2, Sparkles, X, Globe, Radio, Play, Pause, SkipForwa
  * - Built-in Natural Language Intent Parser to map multilingual commands into actions.
  */
 
-export const SUPPORTED_LANGUAGES = [
-  { code: 'en-IN', label: 'English (India)', flag: '🇮🇳' },
-  { code: 'ta-IN', label: 'Tamil (தமிழ்)', flag: '🇮🇳' },
-  { code: 'hi-IN', label: 'Hindi (हिन्दी)', flag: '🇮🇳' },
-  { code: 'te-IN', label: 'Telugu (తెలుగు)', flag: '🇮🇳' },
-  { code: 'ml-IN', label: 'Malayalam (മലയാളം)', flag: '🇮🇳' },
-  { code: 'kn-IN', label: 'Kannada (ಕನ್ನಡ)', flag: '🇮🇳' },
-  { code: 'en-US', label: 'English (US)', flag: '🇺🇸' },
-  { code: 'es-ES', label: 'Spanish (Español)', flag: '🇪🇸' },
-  { code: 'fr-FR', label: 'French (Français)', flag: '🇫🇷' },
-  { code: 'de-DE', label: 'German (Deutsch)', flag: '🇩🇪' },
-  { code: 'ja-JP', label: 'Japanese (日本語)', flag: '🇯🇵' },
-  { code: 'ar-SA', label: 'Arabic (العربية)', flag: '🇸🇦' },
-];
-
 export const VoiceControllerModal = ({
   isOpen,
   onClose,
   onPlaySongByQuery,
   onTogglePlayPause,
-  isPlaying,
   onSkipNext,
   onSkipPrev,
   onVolumeChange,
   volume,
-  onToggleShuffle,
-  currentTrack
+  onToggleShuffle
 }) => {
   const [selectedLang, setSelectedLang] = useState(() => localStorage.getItem('craze_voice_lang') || 'en-IN');
   const [isListening, setIsListening] = useState(false);
@@ -287,7 +271,7 @@ export const VoiceControllerModal = ({
 
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
+      try { recognitionRef.current.stop(); } catch { /* ignore if already stopped */ }
       recognitionRef.current = null;
     }
     setIsListening(false);
@@ -301,7 +285,7 @@ export const VoiceControllerModal = ({
       stopListening();
     }
     return () => stopListening();
-  }, [isOpen]);
+  }, [isOpen, selectedLang, startListening, stopListening]);
 
   if (!isOpen) return null;
 
