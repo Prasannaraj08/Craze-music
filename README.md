@@ -23,32 +23,32 @@ Designed with enterprise-grade resilience, zero-cloud overhead, and uncompromisi
 
 ```
                                   ┌────────────────────────┐
-                                  │   User Selfie Feed     │
+                                  │   Multilingual Voice   │
+                                  │   (Web Speech API)     │
                                   └───────────┬────────────┘
                                               │
                                               ▼
                                  ┌──────────────────────────┐
-                                 │ TinyFaceDetector Neural  │
-                                 │ (Client WebWorker / WASM)│
+                                 │   Natural Language       │
+                                 │   Intent Command Parser  │
+                                 │   (Play/Pause/Skip/Vol)  │
                                  └────────────┬─────────────┘
                                               │
                                               ▼
 ┌───────────────────────┐        ┌──────────────────────────┐        ┌───────────────────────┐
-│ Future Time Capsule   │ <────> │ Facial Expression Net    │ ────>  │  Adaptive Audio Engine│
-│ (Temporal Salt Lock)  │        │ (7-Emotion Micro-Vector) │        │  (HTML5 + Stream Bus) │
-└───────────────────────┘        └──────────────────────────┘        └───────────┬───────────┘
-                                                                                 │
-                                                                                 ▼
-                                                                     ┌───────────────────────┐
-                                                                     │ Dual-Stream Fallback  │
-                                                                     │ (JioSaavn / iTunes)   │
-                                                                     └───────────────────────┘
+│ Future Time Capsule   │ <────> │ Adaptive Audio Engine    │ ────>  │ Dual-Stream Fallback  │
+│ (Temporal Salt Lock)  │        │ (HTML5 Stream Bus)       │        │ (JioSaavn / iTunes)   │
+└───────────────────────┘        └──────────────────────────┘        └───────────────────────┘
 ```
 
-### 1. 🎭 AI Facial Expression Mood DJ (Edge Biometric Discovery)
-- **Computer Vision in Browser:** Evaluates live micro-expressions (Happy, Melancholy, Intense, Calm, Dark, Excited, Vibing) using client-side neural networks (`face-api.js`).
-- **Complete Zero-Knowledge Privacy:** Camera video frames are processed entirely in browser memory; **zero frames or biometric signatures are ever transmitted to any remote cloud or server**.
-- **Instant Playlist Synthesis:** Real-time emotion vectors map directly into curated regional audio topologies, immediately streaming synchronized 320kbps AAC audio.
+### 1. 🎙️ Multilingual Voice-Controlled Audio Engine (Any Language)
+- **Hands-Free Music Navigation:** Listeners can search and control the player purely through voice commands in Tamil, Hindi, Telugu, Malayalam, Kannada, English, Spanish, French, German, Japanese, and more.
+- **Natural Language Intent Recognition:** Translates colloquial and multi-dialect commands:
+  - *Play/Resume:* `"Vaathi Coming paattu podu"`, `"Anirudh gaane sunao"`, `"Play Master of Puppets"`, `"jouer"`, `"toca"`.
+  - *Playback Controls:* `"Pause"` / `"nillu"` / `"ruko"`, `"Next"` / `"adutha paattu"` / `"agla gana"`.
+  - *Hardware Controls:* `"Volume up"` / `"awaz badhao"`, `"Volume down"` / `"sound kuraikavum"`.
+  - *Dynamic Shuffle:* `"Shuffle"` / `"kalandhu podu"`.
+- **Zero External Server Dependency:** Powered directly by the browser's native Web Speech synthesis & recognition interfaces with automated silence detection.
 
 ### 2. 🎁 Future Music Time Capsule (Temporal Memory Vault)
 - **Temporal State Locking:** Enables listeners to encapsulate personal audio playlists alongside an encrypted message to their future self.

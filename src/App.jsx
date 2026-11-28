@@ -7,7 +7,7 @@ import {
 import { playlists, recentMusic, artists, browseCategories } from './data';
 import './index.css';
 import './mood-capsule.css';
-import { MoodScanner } from './MoodScanner';
+import { VoiceControllerModal } from './VoiceController';
 import { TimeCapsuleList, CreateCapsuleModal, CapsuleOpenView } from './TimeCapsule';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -492,7 +492,7 @@ const CreatePlaylistModal = ({ onClose, onCreate, onArtistClick }) => {
 };
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
-const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, likedSongs, customPlaylists, onShowCreatePlaylist, onShowMoodScanner, onShowCreateCapsule, onOpenCapsule }) => {
+const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, likedSongs, customPlaylists, onShowCreatePlaylist, onShowVoiceControl, onShowCreateCapsule, onOpenCapsule }) => {
   return (
     <div className="sidebar">
       <div className="sidebar-box sidebar-nav">
@@ -500,8 +500,8 @@ const Sidebar = ({ activeTab, setActiveTab, onPlaylistClick, onArtistClick, like
           <li className={activeTab === 'home' ? 'active' : ''} onClick={() => setActiveTab('home')}>
             <Home size={24} /><span>Home</span>
           </li>
-          <li onClick={onShowMoodScanner} style={{ cursor: 'pointer' }}>
-            <span style={{ fontSize: '20px', lineHeight: 1 }}>🎭</span><span>Mood DJ</span>
+          <li onClick={onShowVoiceControl} style={{ cursor: 'pointer' }}>
+            <span style={{ fontSize: '20px', lineHeight: 1 }}>🎙️</span><span>Voice Control</span>
           </li>
         </ul>
       </div>
@@ -1151,7 +1151,7 @@ const App = () => {
     try { return JSON.parse(localStorage.getItem('customPlaylists') || '[]'); } catch { return []; }
   });
   const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
-  const [showMoodScanner, setShowMoodScanner] = useState(false);
+  const [showVoiceControl, setShowVoiceControl] = useState(false);
   const [showCreateCapsule, setShowCreateCapsule] = useState(false);
   const [openCapsule, setOpenCapsule] = useState(null);
   const audioRef = useRef(null);
@@ -1193,28 +1193,17 @@ const App = () => {
     }
   }, [currentTrack]);
 
-  // ── Mood DJ handler: AI-detected mood → auto-curated playlist ──
-  const handleMoodPlaylist = useCallback(async (mood) => {
-    setShowMoodScanner(false);
+  // ── Voice Control: Search & Play by voice command ──
+  const handleVoicePlayQuery = useCallback(async (query) => {
     try {
-      const songs = await fetchSongsByQuery(mood.query, 20);
+      const songs = await fetchSongsByQuery(query, 20);
       if (songs.length > 0) {
         setContextQueue(songs);
         handlePlay(songs[0], songs);
-        setView({
-          type: 'playlist',
-          data: {
-            id: `mood-${mood.key}-${Date.now()}`,
-            title: `${mood.emoji} ${mood.label} Mood`,
-            description: `AI-curated playlist for your ${mood.label.toLowerCase()} mood`,
-            type: 'Playlist',
-            color: mood.color,
-            isCustom: true,
-            customSongs: songs,
-          }
-        });
       }
-    } catch (e) { console.error('Mood playlist error:', e); }
+    } catch (e) {
+      console.error('Voice play query error:', e);
+    }
   }, [handlePlay]);
 
   // ── Time Capsule handler: play unlocked capsule songs ──
@@ -1346,7 +1335,7 @@ const App = () => {
           likedSongs={likedSongs}
           customPlaylists={customPlaylists}
           onShowCreatePlaylist={() => setShowCreatePlaylist(true)}
-          onShowMoodScanner={() => setShowMoodScanner(true)}
+          onShowVoiceControl={() => setShowVoiceControl(true)}
           onShowCreateCapsule={() => setShowCreateCapsule(true)}
           onOpenCapsule={(capsule) => setOpenCapsule(capsule)}
         />
@@ -1418,10 +1407,19 @@ const App = () => {
           onCreate={handleCreatePlaylist}
         />
       )}
-      {showMoodScanner && (
-        <MoodScanner
-          onMoodPlaylist={handleMoodPlaylist}
-          onClose={() => setShowMoodScanner(false)}
+      {showVoiceControl && (
+        <VoiceControllerModal
+          isOpen={showVoiceControl}
+          onClose={() => setShowVoiceControl(false)}
+          onPlaySongByQuery={handleVoicePlayQuery}
+          onTogglePlayPause={(shouldPlay) => setIsPlaying(typeof shouldPlay === 'boolean' ? shouldPlay : !isPlaying)}
+          isPlaying={isPlaying}
+          onSkipNext={handleSkipNext}
+          onSkipPrev={handleSkipPrev}
+          onVolumeChange={setVolume}
+          volume={volume}
+          onToggleShuffle={() => setIsShuffle(s => !s)}
+          currentTrack={currentTrack}
         />
       )}
       {showCreateCapsule && (
